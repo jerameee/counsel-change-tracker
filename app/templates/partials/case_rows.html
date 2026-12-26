@@ -1,0 +1,13 @@
+{% from "macros.html" import badge, total %}
+{% for case in cases %}
+<tr>
+  <td><a href="/cases/{{ case.id }}"><strong>{{ case.case_number }}</strong></a></td>
+  <td>{{ case.plaintiff_name }}</td>
+  <td>{% if case.current_representation %}{{ case.current_representation.law_firm.name }}{% else %}<em>No firm yet</em>{% endif %}</td>
+  <td class="num">{{ case.accounts | length }}</td>
+  <td class="num">{{ total(case) }}</td>
+  <td>{{ badge(case.open_work_item) }}</td>
+</tr>
+{% else %}
+<tr><td colspan="6">No cases match that number.</td></tr>
+{% endfor %}

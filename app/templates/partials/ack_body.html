@@ -1,0 +1,99 @@
+{% from "macros.html" import badge, total %}
+{% set colors = {"Requested": "warn", "Received": "ok", "Rejected": "bad", "Expired": "bad"} %}
+<div id="ack-body">
+  <a href="/cases/{{ case.id }}" class="back">Back to {{ case.case_number }}</a>
+  <div class="page-head">
+    <hgroup>
+      <h1>Acknowledgement request</h1>
+      <p>{{ case.case_number }}, {{ case.plaintiff_name }}</p>
+    </hgroup>
+    {{ badge(case.open_work_item) }}
+  </div>
+
+  {% if success %}<p class="notice ok" role="status">{{ success }}</p>{% endif %}
+  {% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+
+  <div class="columns">
+    <div>
+      <article>
+        <h2>{{ "Balances on this case" if waiting or not case.open_work_item else "Request to send" }}</h2>
+        {% if case.open_work_item %}
+        <p>To: {% if current %}<strong>{{ current.law_firm.name }}</strong> <span class="muted">{{ current.law_firm.email }}</span>{% else %}<strong>No firm yet</strong>{% endif %}</p>
+        <p>Please confirm that you represent the plaintiff and acknowledge every balance below.</p>
+        {% endif %}
+        <div class="scroll"><table>
+          <thead><tr><th>Account</th><th>Product</th><th>Status</th><th class="num">Balance due</th></tr></thead>
+          <tbody>
+            {% for a in case.accounts %}
+            <tr>
+              <td>{{ a.account_number }}</td>
+              <td>{{ a.product.value }}</td>
+              <td>{{ badge(a.status.value != "Active") }}</td>
+              <td class="num">{% if a.balance_cents is none %}<span class="badge bad">Missing</span>{% else %}{{ a.balance_cents | money }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr><td colspan="3">Total</td><td class="num"><strong>{{ total(case) }}</strong></td></tr></tfoot>
+        </table></div>
+      </article>
+
+      {% if case.ack_requests %}
+      <article>
+        <h2>Requests sent</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>Sent</th><th>Firm</th><th>Status</th><th>Response</th></tr></thead>
+          <tbody>
+            {% for r in case.ack_requests | reverse %}
+            <tr>
+              <td>{{ r.requested_at | day }}</td>
+              <td>{{ r.law_firm.name }}</td>
+              <td><span class="badge {{ colors[r.status.value] }}">{{ r.status.value }}</span></td>
+              <td>{% if r.responded_at %}{{ r.responded_at | day }}, <a href="/acknowledgement-requests/{{ r.id }}/document" target="_blank" rel="noopener">view PDF</a>{% else %}<span class="muted">None yet</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table></div>
+      </article>
+      {% endif %}
+    </div>
+
+    <div>
+      {% if answerable %}
+      <article>
+        <h2>Record response</h2>
+        {% if latest.status.value == "Expired" %}<p class="muted">No response within 7 days. You can still record a late one.</p>{% endif %}
+        <form hx-post="/acknowledgement-requests/{{ latest.id }}/response" hx-encoding="multipart/form-data" hx-target="#ack-body" hx-swap="outerHTML show:window:top" hx-disabled-elt="find button">
+          <label>Signed document (PDF)
+            <input type="file" name="document" accept="application/pdf,.pdf" required>
+          </label>
+          <fieldset>
+            <legend>Response</legend>
+            <label><input type="radio" name="status" value="Received" checked> Received</label>
+            <label><input type="radio" name="status" value="Rejected"> Rejected</label>
+          </fieldset>
+          <button type="submit">Record response</button>
+        </form>
+      </article>
+      {% endif %}
+
+      {% if case.open_work_item and not waiting %}
+      <article>
+        <h2>{{ "Send again" if latest else "Send request" }}</h2>
+        {% if blocker %}<p class="notice bad">{{ blocker }}</p>
+        {% else %}<p>One request covers all {{ case.accounts | length }} accounts.</p>{% endif %}
+        <form hx-post="/cases/{{ case.id }}/acknowledgement" hx-target="#ack-body" hx-swap="outerHTML show:window:top" hx-disabled-elt="find button">
+          <button type="submit" {{ "disabled" if blocker }} class="{{ 'outline' if answerable }}">Send request</button>
+        </form>
+      </article>
+      {% endif %}
+
+      {% if not case.open_work_item %}
+      <article>
+        <h2>Nothing to do</h2>
+        <p>Every account on this case is Active.</p>
+        <a href="/cases/{{ case.id }}">View the case timeline</a>
+      </article>
+      {% endif %}
+    </div>
+  </div>
+</div>

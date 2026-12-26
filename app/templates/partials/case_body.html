@@ -1,0 +1,91 @@
+{% from "macros.html" import badge, total, options %}
+<div id="case-body">
+  <a href="/cases" class="back">All cases</a>
+  <div class="page-head">
+    <hgroup>
+      <h1>{{ case.case_number }}</h1>
+      <p>{{ case.plaintiff_name }}</p>
+    </hgroup>
+    {{ badge(case.open_work_item) }}
+  </div>
+
+  {% if success %}<p class="notice ok" role="status">{{ success }} <a href="/queue">View the queue</a></p>{% endif %}
+
+  <div class="columns">
+    <div>
+      <article>
+        <h2>Representation</h2>
+        <p class="lead">
+          {% if current %}<strong>{{ current.law_firm.name }}</strong> since {{ current.start_date | day }}
+          {% else %}<strong>No firm yet</strong>{% endif %}
+        </p>
+        {% for past in case.representations | reverse if past.end_date %}
+        <p class="muted">{{ past.law_firm.name }}, {{ past.start_date | day }} to {{ past.end_date | day }} ({{ past.end_reason.value }})</p>
+        {% endfor %}
+        {% if case.open_work_item %}
+        <p>Next action: <strong>{{ case.open_work_item.next_action }}</strong>, due {{ case.open_work_item.next_action_date | day }}</p>
+        {% endif %}
+        {% if current and case.open_work_item %}
+        <a href="/cases/{{ case.id }}/acknowledgement" role="button">Acknowledgement request</a>
+        {% elif case.ack_requests %}
+        <a href="/cases/{{ case.id }}/acknowledgement">View acknowledgement requests</a>
+        {% endif %}
+      </article>
+
+      <article>
+        <h2>Accounts</h2>
+        <div class="scroll"><table>
+          <thead><tr><th>Account</th><th>Product</th><th>Status</th><th class="num">Balance due</th></tr></thead>
+          <tbody>
+            {% for a in case.accounts %}
+            <tr>
+              <td><a href="#timeline" hx-get="/accounts/{{ a.id }}/timeline-panel" hx-target="#timeline" hx-swap="outerHTML" title="Show timeline">{{ a.account_number }}</a></td>
+              <td>{{ a.product.value }}</td>
+              <td>{{ badge(a.status.value != "Active") }}</td>
+              <td class="num">{% if a.balance_cents is none %}<span class="badge bad">Missing</span>{% else %}{{ a.balance_cents | money }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot><tr><td colspan="3">Total</td><td class="num"><strong>{{ total(case) }}</strong></td></tr></tfoot>
+        </table></div>
+        {% include "partials/timeline.html" %}
+      </article>
+    </div>
+
+    <article>
+      <h2>{{ "Record attorney change" if current else "Record new firm" }}</h2>
+      {% if error %}<p class="notice bad" role="alert">{{ error }}</p>{% endif %}
+      <form hx-post="/cases/{{ case.id }}/attorney-change" hx-target="#case-body" hx-swap="outerHTML show:window:top" hx-disabled-elt="find button">
+        <label>Ending firm
+          <select name="ending_firm_id">
+            {% if not current %}<option value="">None (already ended)</option>{% endif %}
+            {{ options(case_firms, form.ending_firm_id) }}
+          </select>
+        </label>
+        <label>End reason
+          <select name="end_reason">
+            {% if not current %}<option value="">None (already ended)</option>{% endif %}
+            {% for reason in end_reasons %}
+            <option value="{{ reason.value }}" {{ "selected" if reason == form.end_reason }}>{{ "Case closed" if reason.value == "CaseClosed" else reason.value }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Effective date
+          <input type="date" name="effective_date" required max="{{ today.isoformat() }}" value="{{ form.effective_date.isoformat() if form.effective_date else '' }}">
+        </label>
+        <label>New firm
+          <select name="new_firm_id">
+            <option value="">None yet</option>
+            {{ options(firms, form.new_firm_id) }}
+          </select>
+        </label>
+        <label>Source
+          <select name="source">
+            {% for source in sources %}<option {{ "selected" if source == form.source }}>{{ source }}</option>{% endfor %}
+          </select>
+        </label>
+        <button type="submit">Record change</button>
+      </form>
+    </article>
+  </div>
+</div>

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Cases{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Cases</h1>
+  <input type="search" name="q" value="{{ q }}" placeholder="Search by case number" aria-label="Search by case number"
+         hx-get="/cases" hx-trigger="input changed delay:200ms, search" hx-target="#case-rows">
+</div>
+<article class="table-card">
+  <table>
+    <thead><tr><th>Case</th><th>Plaintiff</th><th>Current firm</th><th class="num">Accounts</th><th class="num">Total balance</th><th>Status</th></tr></thead>
+    <tbody id="case-rows">{% include "partials/case_rows.html" %}</tbody>
+  </table>
+</article>
+{% endblock %}
