@@ -27,6 +27,7 @@ from app.models import (
     WorkItem,
     WorkItemState,
 )
+from app.services import FIND_NEW_FIRM, SEND_REQUEST
 
 FIRMS = ["Alderbrook", "Birchwater", "Cedarmoor", "Dunefield", "Elmhollow", "Fernridge"]
 
@@ -56,11 +57,11 @@ CASES = [
     (
         "Casey Example", 2, [(LIEN, 22_600), (FUNDING, None), (FUNDING, 7_500)],
         Change(3, EndReason.SUBSTITUTED, new_firm=3,
-               next_action="Send acknowledgement request", due=0),
+               next_action=SEND_REQUEST, due=0),
     ),
     (
         "Drew Sample", 3, [(LIEN, 31_900), (FUNDING, 20_000)],
-        Change(9, EndReason.WITHDRAWN, next_action="Find new firm", due=2),
+        Change(9, EndReason.WITHDRAWN, next_action=FIND_NEW_FIRM, due=2),
     ),
     (
         "Emery Example", 4, [(LIEN, 14_300), (PROBATE, 18_000), (FUNDING, 5_250)],

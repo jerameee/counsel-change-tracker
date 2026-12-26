@@ -17,7 +17,10 @@ def _enable_foreign_keys(dbapi_connection, _record):
     cursor.close()
 
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+# hide_parameters keeps names and balances out of any logged database error.
+engine = create_engine(
+    DATABASE_URL, connect_args={"check_same_thread": False}, hide_parameters=True
+)
 SessionLocal = sessionmaker(engine, expire_on_commit=False)
 
 

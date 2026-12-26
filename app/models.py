@@ -84,6 +84,23 @@ class Case(Base):
         back_populates="case", order_by="WorkItem.id"
     )
 
+    @property
+    def current_representation(self) -> "CaseRepresentation | None":
+        return next((r for r in self.representations if r.end_date is None), None)
+
+    @property
+    def open_work_item(self) -> "WorkItem | None":
+        return next((w for w in self.work_items if w.state is WorkItemState.OPEN), None)
+
+    @property
+    def total_cents(self) -> int:
+        """Sum of the known balances. Check missing_balances before treating it as complete."""
+        return sum(a.balance_cents or 0 for a in self.accounts)
+
+    @property
+    def missing_balances(self) -> int:
+        return sum(a.balance_cents is None for a in self.accounts)
+
 
 class Account(Base):
     __tablename__ = "account"

@@ -1,0 +1,12 @@
+{% macro badge(queued) %}
+{%- if queued %}<span class="badge warn">No Longer Represented</span>
+{%- else %}<span class="badge ok">Active</span>{% endif -%}
+{% endmacro %}
+
+{% macro total(case) %}
+{{- case.total_cents | money }}{% if case.missing_balances %} <span class="badge bad">{{ case.missing_balances }} missing</span>{% endif -%}
+{% endmacro %}
+
+{% macro options(items, selected) %}
+{%- for item in items %}<option value="{{ item.id }}" {{ "selected" if item.id == selected }}>{{ item.name }}</option>{% endfor -%}
+{% endmacro %}

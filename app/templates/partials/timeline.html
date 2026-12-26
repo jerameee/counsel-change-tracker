@@ -1,0 +1,16 @@
+<section id="timeline">
+  <h3>Timeline for {{ account.account_number }}</h3>
+  {% if account.events %}
+  <ol class="timeline">
+    {% for event in account.events %}
+    <li>
+      <strong>{{ {"StatusChanged": "Status changed", "AckRequested": "Acknowledgement requested", "AckReceived": "Acknowledgement received"}[event.event_type.value] }}</strong>
+      <span class="muted">{{ event.occurred_at | day }}</span><br>
+      {{ event.detail | replace("NoLongerRepresented", "No Longer Represented") }}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">No events yet.</p>
+  {% endif %}
+</section>

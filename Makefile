@@ -1,4 +1,4 @@
-.PHONY: setup seed test
+.PHONY: setup seed run test
 
 PY := .venv/bin/python
 
@@ -15,6 +15,11 @@ setup: .venv/.installed
 
 seed: setup
 	$(PY) -m app.seed
+
+# Seeds on first run, so `make run` alone is enough to see the demo.
+run: setup
+	@test -f demo.db || $(PY) -m app.seed
+	$(PY) -m uvicorn app.main:app --reload --reload-dir app
 
 test: setup
 	$(PY) -m pytest -q
