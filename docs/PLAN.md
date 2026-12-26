@@ -26,6 +26,7 @@ one acknowledgement request, and a signed acknowledgement returns the accounts t
       seed.py        fake data
       templates/     Jinja2
       static/        a little CSS on top of Pico
+    samples/         a fake signed PDF to upload during the demo
     tests/
     docs/PLAN.md
     Makefile
