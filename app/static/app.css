@@ -44,3 +44,7 @@ table { margin-bottom: 0; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1.25rem; }
 .stats article { display: flex; flex-direction: column; }
 .stats strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.clock { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0; }
+.clock button { width: auto; margin: 0; padding: 0.4rem 0.9rem; }
+article form { margin-bottom: 0; }
+article form button { margin-bottom: 0; }

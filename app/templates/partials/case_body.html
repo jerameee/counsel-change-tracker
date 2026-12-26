@@ -25,6 +25,11 @@
         {% if case.open_work_item %}
         <p>Next action: <strong>{{ case.open_work_item.next_action }}</strong>, due {{ case.open_work_item.next_action_date | day }}</p>
         {% endif %}
+        {% if current and case.open_work_item %}
+        <a href="/cases/{{ case.id }}/acknowledgement" role="button">Acknowledgement request</a>
+        {% elif case.ack_requests %}
+        <a href="/cases/{{ case.id }}/acknowledgement">View acknowledgement requests</a>
+        {% endif %}
       </article>
 
       <article>

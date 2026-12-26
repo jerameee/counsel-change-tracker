@@ -2,13 +2,13 @@
 
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from app import services
 from app.db import get_session
-from app.models import Account, AccountStatus, EndReason, EventType
+from app.models import Account, AccountStatus, AckStatus, EndReason, EventType
 
 router = APIRouter(tags=["API"])
 
@@ -124,3 +124,57 @@ def get_timeline(account_id: int, session: Session = Depends(get_session)):
         status=account.status,
         events=account.events,
     )
+
+
+class BalanceLine(BaseModel):
+    account_id: int
+    account_number: str
+    product: str
+    balance_cents: int
+
+
+class AckRequestOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    case_id: int
+    law_firm_id: int
+    status: AckStatus
+    requested_at: datetime
+    responded_at: datetime | None
+    balances: list[BalanceLine]
+    document_name: str | None
+
+
+@router.post(
+    "/cases/{case_id}/acknowledgement-requests",
+    status_code=201,
+    response_model=AckRequestOut,
+    responses={404: {"model": ErrorOut}, 409: {"model": ErrorOut}},
+    summary="Send the new firm one request listing every balance",
+)
+def create_acknowledgement_request(case_id: int, session: Session = Depends(get_session)):
+    return services.send_request(session, case_id)
+
+
+def read_document(document: UploadFile | None) -> services.Document | None:
+    if document is None or not document.filename:
+        return None
+    # One byte over the limit is enough to know it is too large.
+    content = document.file.read(services.MAX_DOCUMENT_BYTES + 1)
+    return services.Document(name=document.filename, content=content)
+
+
+@router.patch(
+    "/acknowledgement-requests/{request_id}",
+    response_model=AckRequestOut,
+    responses={404: {"model": ErrorOut}, 409: {"model": ErrorOut}},
+    summary="Record the firm's response, with the signed PDF",
+)
+def update_acknowledgement_request(
+    request_id: int,
+    status: AckStatus = Form(description="Received or Rejected."),
+    document: UploadFile | None = File(None, description="Required. A PDF, up to 10 MB."),
+    session: Session = Depends(get_session),
+):
+    return services.record_response(session, request_id, status, read_document(document))

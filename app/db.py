@@ -8,6 +8,8 @@ from sqlalchemy.orm import sessionmaker
 ROOT = Path(__file__).resolve().parent.parent
 DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite:///{ROOT / 'demo.db'}")
 
+UPLOAD_DIR = Path(os.environ.get("UPLOAD_DIR", ROOT / "uploads"))
+
 
 @event.listens_for(Engine, "connect")
 def _enable_foreign_keys(dbapi_connection, _record):

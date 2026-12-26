@@ -1,20 +1,24 @@
 """Business rules. Pages and the JSON API both call these functions."""
 
 import logging
+import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app import clock
+from app import clock, db
 from app.models import (
     AccountEvent,
     AccountStatus,
     AckStatus,
+    AcknowledgementRequest,
     Case,
     CaseRepresentation,
+    DemoClock,
     EndReason,
     EventType,
     LawFirm,
@@ -28,6 +32,12 @@ log = logging.getLogger("app")
 FIND_NEW_FIRM = "Find new firm"
 SEND_REQUEST = "Send acknowledgement request"
 CONFIRM_CLOSURE = "Confirm case closure"
+AWAIT_RESPONSE = "Await acknowledgement"
+FOLLOW_UP = "Follow up with new firm"
+RESOLVE_REJECTION = "Resolve rejection with new firm"
+
+RESPONSE_DAYS = 7
+MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
 
 
 class ServiceError(Exception):
@@ -38,6 +48,10 @@ class ServiceError(Exception):
 
 class NotFound(ServiceError):
     status_code = 404
+
+
+class Conflict(ServiceError):
+    status_code = 409
 
 
 class DuplicateChange(ServiceError):
@@ -102,6 +116,7 @@ def record_change(
                 session, case, effective_date, ending_firm_id, end_reason, new_firm_id, source
             )
         session.commit()
+        session.expire_all()  # so callers re-read events and firms in their proper order
     except IntegrityError:
         # Someone recorded the same change between our check and our write.
         session.rollback()
@@ -286,3 +301,179 @@ def _last_contact(case: Case) -> datetime | None:
     """The latest time we wrote to a firm about this case, or a firm answered."""
     times = [t for r in case.ack_requests for t in (r.requested_at, r.responded_at) if t]
     return max(times, default=None)
+
+
+# Acknowledgement requests
+
+
+@dataclass
+class Document:
+    name: str
+    content: bytes
+
+
+def send_blocker(case: Case) -> str | None:
+    """Why a request can't be sent for this case right now, or None if it can."""
+    if case.open_work_item is None:
+        return "This case is not in the No Longer Represented queue."
+    if case.current_representation is None:
+        return "Record the new firm before sending a request."
+    if case.missing_balances:
+        numbers = ", ".join(a.account_number for a in case.accounts if a.balance_cents is None)
+        return f"Can't send while a balance is missing: {numbers}."
+    return None
+
+
+def send_request(session: Session, case_id: int) -> AcknowledgementRequest:
+    """Send the new firm one request that lists every balance on the case."""
+    case = get_case(session, case_id)
+    already_waiting = Conflict("A request is already waiting for this firm's response.")
+    if any(r.status is AckStatus.REQUESTED for r in case.ack_requests):
+        raise already_waiting
+    if blocker := send_blocker(case):
+        raise ServiceError(blocker)
+
+    now = clock.now(session)
+    firm = case.current_representation.law_firm
+    request = AcknowledgementRequest(
+        law_firm=firm,
+        status=AckStatus.REQUESTED,
+        requested_at=now,
+        balances=balance_lines(case),
+    )
+    case.ack_requests.append(request)
+    _log_event(case, EventType.ACK_REQUESTED, f"Request sent to {firm.name}", now)
+    _set_next_action(
+        case.open_work_item, AWAIT_RESPONSE, now.date() + timedelta(days=RESPONSE_DAYS)
+    )
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise already_waiting from None
+    session.expire_all()
+    log.info("Acknowledgement requested case_id=%s request_id=%s", case_id, request.id)
+    return request
+
+
+def balance_lines(case: Case) -> list[dict]:
+    return [
+        {
+            "account_id": a.id,
+            "account_number": a.account_number,
+            "product": a.product.value,
+            "balance_cents": a.balance_cents,
+        }
+        for a in case.accounts
+    ]
+
+
+def can_answer(case: Case, request: AcknowledgementRequest) -> bool:
+    """Only the latest request, to the firm still on the case. A late answer is fine."""
+    current = case.current_representation
+    return (
+        request.status in (AckStatus.REQUESTED, AckStatus.EXPIRED)
+        and case.open_work_item is not None
+        and request is case.ack_requests[-1]
+        and current is not None
+        and current.law_firm_id == request.law_firm_id
+        and current.start_date <= request.requested_at.date()
+    )
+
+
+def record_response(
+    session: Session, request_id: int, status: AckStatus | None, document: Document | None
+) -> AcknowledgementRequest:
+    """Record the firm's answer. Received returns every account to Active."""
+    request = session.get(AcknowledgementRequest, request_id)
+    if request is None:
+        raise NotFound("Acknowledgement request not found.")
+    if status not in (AckStatus.RECEIVED, AckStatus.REJECTED):
+        raise ServiceError("Mark the response Received or Rejected.")
+    case = request.case
+    if not can_answer(case, request):
+        raise Conflict("This request is closed and can't take a response.")
+    _check_document(document)
+
+    now = clock.now(session)
+    db.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    path = db.UPLOAD_DIR / f"{uuid.uuid4().hex}.pdf"
+    try:
+        path.write_bytes(document.content)
+        request.status = status
+        request.responded_at = now
+        request.document_name = Path(document.name).name[:200]
+        request.document_path = path.name
+        if status is AckStatus.RECEIVED:
+            _return_to_active(case, request, now)
+        else:
+            _set_next_action(case.open_work_item, RESOLVE_REJECTION, now.date())
+        session.commit()
+    except Exception:
+        session.rollback()
+        path.unlink(missing_ok=True)
+        raise
+    session.expire_all()
+    log.info("Response recorded request_id=%s status=%s", request_id, status.value)
+    return request
+
+
+def _check_document(document: Document | None) -> None:
+    if document is None or not document.content:
+        raise ServiceError("Attach the signed document as a PDF.")
+    if len(document.content) > MAX_DOCUMENT_BYTES:
+        raise ServiceError("The document is larger than 10 MB.")
+    if not document.content.startswith(b"%PDF-"):
+        raise ServiceError("The document must be a PDF.")
+
+
+def _return_to_active(case: Case, request: AcknowledgementRequest, now: datetime) -> None:
+    _log_event(case, EventType.ACK_RECEIVED, f"Signed by {request.law_firm.name}", now)
+    for account in case.accounts:
+        account.status = AccountStatus.ACTIVE
+    _log_event(
+        case,
+        EventType.STATUS_CHANGED,
+        "NoLongerRepresented to Active: acknowledgement received",
+        now,
+    )
+    item = case.open_work_item
+    item.state = WorkItemState.CLOSED
+    item.closed_at = now
+    _set_next_action(item, "None", now.date())
+
+
+def _log_event(case: Case, event_type: EventType, detail: str, when: datetime) -> None:
+    for account in case.accounts:
+        account.events.append(
+            AccountEvent(event_type=event_type, detail=detail, occurred_at=when)
+        )
+
+
+def advance_clock(session: Session, days: int = 7) -> int:
+    """Demo only: move time forward, then do what a daily scheduler would do."""
+    demo_clock = session.get(DemoClock, 1)
+    if demo_clock is None:
+        demo_clock = DemoClock(id=1, offset_days=0)
+        session.add(demo_clock)
+    demo_clock.offset_days += days
+    session.flush()
+    expired = expire_unanswered_requests(session)
+    session.commit()
+    session.expire_all()
+    return expired
+
+
+def expire_unanswered_requests(session: Session) -> int:
+    """After 7 days with no response, expire the request and make following up the next action."""
+    today = clock.today(session)
+    waiting = session.scalars(
+        select(AcknowledgementRequest).where(AcknowledgementRequest.status == AckStatus.REQUESTED)
+    )
+    expired = 0
+    for request in waiting:
+        if (today - request.requested_at.date()).days >= RESPONSE_DAYS:
+            request.status = AckStatus.EXPIRED
+            _set_next_action(request.case.open_work_item, FOLLOW_UP, today)
+            expired += 1
+    return expired

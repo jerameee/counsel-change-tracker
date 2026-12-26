@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from app import db
 from app.db import get_session
 from app.main import app
 from app.models import Account, Base, Case, CaseRepresentation, LawFirm, Product
@@ -19,6 +20,12 @@ def make_session(tmp_path):
     Base.metadata.create_all(engine)
     yield sessionmaker(engine, expire_on_commit=False)
     engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def upload_dir(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "UPLOAD_DIR", tmp_path / "uploads")
+    return db.UPLOAD_DIR
 
 
 @pytest.fixture

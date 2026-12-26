@@ -4,12 +4,13 @@ Every name, firm, email and balance here is invented. Dates are relative to toda
 queue always shows cases 3, 9, 15 and 30 days old.
 """
 
+import shutil
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 
 from sqlalchemy.orm import Session
 
-from app.db import SessionLocal, engine
+from app.db import ROOT, UPLOAD_DIR, SessionLocal, engine
 from app.models import (
     Account,
     AccountEvent,
@@ -27,7 +28,15 @@ from app.models import (
     WorkItem,
     WorkItemState,
 )
-from app.services import FIND_NEW_FIRM, SEND_REQUEST
+from app.services import (
+    AWAIT_RESPONSE,
+    FIND_NEW_FIRM,
+    FOLLOW_UP,
+    SEND_REQUEST,
+    balance_lines,
+)
+
+SAMPLE_PDF = ROOT / "samples" / "signed-acknowledgement.pdf"
 
 FIRMS = ["Alderbrook", "Birchwater", "Cedarmoor", "Dunefield", "Elmhollow", "Fernridge"]
 
@@ -66,12 +75,12 @@ CASES = [
     (
         "Emery Example", 4, [(LIEN, 14_300), (PROBATE, 18_000), (FUNDING, 5_250)],
         Change(15, EndReason.SUBSTITUTED, new_firm=5, requested=5, status=AckStatus.REQUESTED,
-               next_action="Await acknowledgement", due=-2),
+               next_action=AWAIT_RESPONSE, due=-2),
     ),
     (
         "Finley Sample", 5, [(LIEN, 41_700), (FUNDING, 25_000), (PROBATE, 9_600), (LIEN, 3_150)],
         Change(30, EndReason.SUBSTITUTED, new_firm=0, requested=26, status=AckStatus.EXPIRED,
-               next_action="Follow up with new firm", due=19),
+               next_action=FOLLOW_UP, due=19),
     ),
     # Already resolved, so the weekly numbers have some history
     (
@@ -175,15 +184,7 @@ def _apply_change(session, case, original, change, firms, today, at) -> None:
         law_firm=new_firm,
         status=change.status,
         requested_at=at(change.requested, 10),
-        balances=[
-            {
-                "account_id": a.id,
-                "account_number": a.account_number,
-                "product": a.product.value,
-                "balance_cents": a.balance_cents,
-            }
-            for a in case.accounts
-        ],
+        balances=balance_lines(case),
     )
     case.ack_requests.append(request)
     log(EventType.ACK_REQUESTED, f"Request sent to {new_firm.name}", request.requested_at)
@@ -191,8 +192,8 @@ def _apply_change(session, case, original, change, firms, today, at) -> None:
     if change.status is not AckStatus.RECEIVED:
         return
     request.responded_at = at(change.responded, 14)
-    request.document_name = "signed-acknowledgement.pdf"
-    request.document_path = f"seed/{case.case_number}.pdf"  # placeholder; no file on disk
+    request.document_name = SAMPLE_PDF.name
+    request.document_path = SAMPLE_PDF.name
     log(EventType.ACK_RECEIVED, f"Signed by {new_firm.name}", request.responded_at)
     for account in case.accounts:
         account.status = AccountStatus.ACTIVE
@@ -206,7 +207,15 @@ def _apply_change(session, case, original, change, firms, today, at) -> None:
     item.next_action_date = request.responded_at.date()
 
 
+def reset_uploads() -> None:
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    for old in UPLOAD_DIR.glob("*.pdf"):
+        old.unlink()
+    shutil.copy(SAMPLE_PDF, UPLOAD_DIR)  # the document behind the already-resolved cases
+
+
 def main() -> None:
+    reset_uploads()
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal() as session:

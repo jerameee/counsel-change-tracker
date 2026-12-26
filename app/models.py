@@ -78,7 +78,7 @@ class Case(Base):
         back_populates="case", order_by="CaseRepresentation.start_date, CaseRepresentation.id"
     )
     ack_requests: Mapped[list["AcknowledgementRequest"]] = relationship(
-        back_populates="case", order_by="AcknowledgementRequest.requested_at"
+        back_populates="case", order_by="AcknowledgementRequest.requested_at, AcknowledgementRequest.id"
     )
     work_items: Mapped[list["WorkItem"]] = relationship(
         back_populates="case", order_by="WorkItem.id"
@@ -156,6 +156,12 @@ class AcknowledgementRequest(Base):
         CheckConstraint(
             "status != 'Received' OR document_path IS NOT NULL", name="ck_received_needs_document"
         ),
+        Index(
+            "uq_one_waiting_request_per_case",
+            "case_id",
+            unique=True,
+            sqlite_where=text("status = 'Requested'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -167,7 +173,7 @@ class AcknowledgementRequest(Base):
     # Balances as sent: [{"account_id", "account_number", "product", "balance_cents"}]
     balances: Mapped[list[dict]] = mapped_column(JSON)
     document_name: Mapped[str | None]
-    document_path: Mapped[str | None]
+    document_path: Mapped[str | None]  # file name inside UPLOAD_DIR
 
     case: Mapped[Case] = relationship(back_populates="ack_requests")
     law_firm: Mapped[LawFirm] = relationship()
