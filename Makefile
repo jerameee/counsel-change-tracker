@@ -1,6 +1,7 @@
 .PHONY: setup seed run test
 
 PY := .venv/bin/python
+PORT ?= 8000
 
 setup: .venv/.installed
 
@@ -19,7 +20,7 @@ seed: setup
 # Seeds on first run, so `make run` alone is enough to see the demo.
 run: setup
 	@test -f demo.db || $(PY) -m app.seed
-	$(PY) -m uvicorn app.main:app --reload --reload-dir app
+	$(PY) -m uvicorn app.main:app --reload --reload-dir app --port $(PORT)
 
 test: setup
 	$(PY) -m pytest -q
