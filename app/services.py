@@ -5,6 +5,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from statistics import median
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -477,3 +478,56 @@ def expire_unanswered_requests(session: Session) -> int:
             _set_next_action(request.case.open_work_item, FOLLOW_UP, today)
             expired += 1
     return expired
+
+
+# Weekly numbers
+
+
+@dataclass
+class Week:
+    start: date  # Monday
+    entered: int
+
+
+@dataclass
+class WeeklyNumbers:
+    weeks: list[Week]  # oldest first; the last one is this week
+    median_days: float | None
+    acknowledged: int
+    balance_at_risk_cents: int
+    missing_balances: int
+    cases_at_risk: int
+
+
+def weekly_numbers(session: Session, weeks: int = 8) -> WeeklyNumbers:
+    today = clock.today(session)
+    this_monday = today - timedelta(days=today.weekday())
+    entered = {this_monday - timedelta(weeks=n): 0 for n in reversed(range(weeks))}
+
+    items = session.scalars(
+        select(WorkItem).options(
+            selectinload(WorkItem.representation),
+            selectinload(WorkItem.case).selectinload(Case.accounts),
+        )
+    ).all()
+    for item in items:
+        opened = item.opened_at.date()
+        monday = opened - timedelta(days=opened.weekday())
+        if monday in entered:
+            entered[monday] += 1
+
+    # A work item closes only when a signed acknowledgement is received.
+    days = [
+        (item.closed_at.date() - item.representation.end_date).days
+        for item in items
+        if item.state is WorkItemState.CLOSED
+    ]
+    waiting = [item.case for item in items if item.state is WorkItemState.OPEN]
+    return WeeklyNumbers(
+        weeks=[Week(start, count) for start, count in entered.items()],
+        median_days=median(days) if days else None,
+        acknowledged=len(days),
+        balance_at_risk_cents=sum(case.total_cents for case in waiting),
+        missing_balances=sum(case.missing_balances for case in waiting),
+        cases_at_risk=len(waiting),
+    )

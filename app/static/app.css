@@ -41,10 +41,23 @@ table { margin-bottom: 0; }
 .timeline li:last-child { padding-bottom: 0; }
 
 .nowrap, td:first-child { white-space: nowrap; }
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1.25rem; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); column-gap: 1.25rem; }
 .stats article { display: flex; flex-direction: column; }
-.stats strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.stats strong { font-size: 1.5rem; }
 .clock { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 0; }
 .clock button { width: auto; margin: 0; padding: 0.4rem 0.9rem; }
 article form { margin-bottom: 0; }
 article form button { margin-bottom: 0; }
+
+/* Weekly bar chart. Each slot is the hover and focus target, not just its bar. */
+.chart { display: flex; margin: 2.5rem 0 1.25rem; }
+.slot { flex: 1; min-width: 0; position: relative; text-align: center; border-radius: 0.25rem; }
+.plot { height: 9rem; padding-top: 1.5rem; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border-bottom: 1px solid var(--line); }
+.bar { width: 24px; flex-shrink: 1; background: #0172ad; border-radius: 4px 4px 0 0; }
+.value { font-weight: 600; font-size: 0.85rem; line-height: 1.5rem; margin-top: -1.5rem; }
+.tick { display: block; padding-top: 0.4rem; font-size: 0.8rem; color: var(--muted); }
+.slot:hover .bar, .slot:focus .bar { background: #015887; }
+.tip { display: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); z-index: 1; padding: 0.4rem 0.7rem; background: #fff; border: 1px solid var(--line); border-radius: 0.4rem; box-shadow: 0 2px 8px rgb(0 0 0 / 12%); font-size: 0.8rem; white-space: nowrap; }
+.slot:hover .tip, .slot:focus .tip { display: block; }
+.slot:first-child .tip { left: 0; transform: none; }
+.slot:last-child .tip { left: auto; right: 0; transform: none; }

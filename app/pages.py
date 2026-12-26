@@ -122,6 +122,13 @@ def _render_queue(request: Request, session: Session, template: str, success: st
     return templates.TemplateResponse(request, template, context)
 
 
+@router.get("/weekly")
+def weekly_page(request: Request, session: Session = Depends(get_session)):
+    numbers = services.weekly_numbers(session)
+    context = {"n": numbers, "peak": max(w.entered for w in numbers.weeks) or 1}
+    return templates.TemplateResponse(request, "weekly.html", context)
+
+
 @router.get("/cases/{case_id}/acknowledgement")
 def acknowledgement_page(
     request: Request, case_id: int, session: Session = Depends(get_session)

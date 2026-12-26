@@ -85,13 +85,13 @@ CASES = [
     # Already resolved, so the weekly numbers have some history
     (
         "Gray Example", 0, [(LIEN, 17_450), (FUNDING, 10_000)],
-        Change(24, EndReason.SUBSTITUTED, new_firm=2, requested=22, status=AckStatus.RECEIVED,
-               responded=16),
+        Change(17, EndReason.SUBSTITUTED, new_firm=2, requested=15, status=AckStatus.RECEIVED,
+               responded=9),
     ),
     (
         "Harper Sample", 1, [(FUNDING, 12_500), (PROBATE, 21_000)],
-        Change(38, EndReason.WITHDRAWN, new_firm=4, requested=33, status=AckStatus.RECEIVED,
-               responded=27),
+        Change(32, EndReason.WITHDRAWN, new_firm=4, requested=27, status=AckStatus.RECEIVED,
+               responded=21),
     ),
     (
         "Indigo Example", 2, [(LIEN, 6_900), (LIEN, 13_200), (FUNDING, 8_000)],

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Weekly numbers{% endblock %}
+{% macro cases(count) %}{{ count }} {{ "case" if count == 1 else "cases" }}{% endmacro %}
+{% block content %}
+<div class="page-head"><h1>Weekly numbers</h1></div>
+<div class="stats">
+  <article>
+    <span class="muted">Entered the queue this week</span>
+    <strong>{{ n.weeks[-1].entered }}</strong>
+    <small class="muted">{{ n.weeks[-2].entered }} last week</small>
+  </article>
+  <article>
+    <span class="muted">Median days to a new acknowledgement</span>
+    <strong>{{ "None yet" if n.median_days is none else "%g" | format(n.median_days) }}</strong>
+    <small class="muted">From the old firm leaving to the signed PDF, {{ cases(n.acknowledged) }}</small>
+  </article>
+  <article>
+    <span class="muted">Balance at risk now</span>
+    <strong>{{ n.balance_at_risk_cents | money }}</strong>
+    <small class="muted">{{ cases(n.cases_at_risk) }} waiting{% if n.missing_balances %}, {{ n.missing_balances }} {{ "balance" if n.missing_balances == 1 else "balances" }} missing{% endif %}</small>
+  </article>
+</div>
+
+<article>
+  <h2>Cases entering the queue, by week</h2>
+  <div class="chart">
+    {% for week in n.weeks %}
+    {% set label = "Week of " ~ (week.start | day) %}
+    <div class="slot" tabindex="0" role="img" aria-label="{{ label }}: {{ cases(week.entered) }}">
+      <span class="tip" aria-hidden="true"><strong>{{ cases(week.entered) }}</strong><br>{{ label }}</span>
+      <div class="plot">
+        <span class="value">{{ week.entered }}</span>
+        <div class="bar" style="height: {{ (100 * week.entered / peak) | round(1) }}%"></div>
+      </div>
+      <span class="tick">{{ "This week" if loop.last else "%s %d" | format(week.start.strftime("%b"), week.start.day) }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <details>
+    <summary>View as a table</summary>
+    <table>
+      <thead><tr><th>Week starting</th><th class="num">Cases entering</th></tr></thead>
+      <tbody>{% for week in n.weeks %}<tr><td>{{ week.start | day }}</td><td class="num">{{ week.entered }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
+</article>
+{% endblock %}
