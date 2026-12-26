@@ -2,11 +2,11 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app import clock
 from app.models import (
@@ -19,6 +19,7 @@ from app.models import (
     EventType,
     LawFirm,
     WorkItem,
+    WorkItemState,
 )
 
 # Log ids only. Never plaintiff names or balances.
@@ -55,6 +56,18 @@ class ChangeResult:
     new_representation_id: int | None
     work_item_id: int | None
     accounts_moved: int
+
+
+@dataclass
+class QueueRow:
+    case: Case
+    balance_at_risk_cents: int  # known balances only; see missing_balances
+    missing_balances: int
+    days_since_change: int
+    last_contact: datetime | None
+    next_action: str
+    next_action_date: date
+    overdue: bool
 
 
 def get_case(session: Session, case_id: int) -> Case:
@@ -234,3 +247,42 @@ def _add_new_firm(session, case, effective_date, new_firm_id, source) -> ChangeR
 def _set_next_action(item: WorkItem, action: str, due: date) -> None:
     item.next_action = action
     item.next_action_date = due
+
+
+def list_queue(session: Session) -> list[QueueRow]:
+    """Cases waiting in the No Longer Represented queue: most at risk first, then oldest."""
+    items = session.scalars(
+        select(WorkItem)
+        .where(WorkItem.state == WorkItemState.OPEN)
+        .options(
+            selectinload(WorkItem.representation),
+            selectinload(WorkItem.case).options(
+                selectinload(Case.accounts),
+                selectinload(Case.ack_requests),
+                selectinload(Case.representations).selectinload(CaseRepresentation.law_firm),
+            ),
+        )
+    ).all()
+    today = clock.today(session)
+    rows = [
+        QueueRow(
+            case=item.case,
+            balance_at_risk_cents=item.case.total_cents,
+            missing_balances=item.case.missing_balances,
+            days_since_change=(today - item.representation.end_date).days,
+            last_contact=_last_contact(item.case),
+            next_action=item.next_action,
+            next_action_date=item.next_action_date,
+            overdue=item.next_action_date < today,
+        )
+        for item in items
+    ]
+    return sorted(
+        rows, key=lambda r: (-r.balance_at_risk_cents, -r.days_since_change, r.case.case_number)
+    )
+
+
+def _last_contact(case: Case) -> datetime | None:
+    """The latest time we wrote to a firm about this case, or a firm answered."""
+    times = [t for r in case.ack_requests for t in (r.requested_at, r.responded_at) if t]
+    return max(times, default=None)

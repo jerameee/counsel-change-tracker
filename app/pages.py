@@ -94,6 +94,18 @@ def submit_change(
     return _render_case(request, session, case_id, template, success=message)
 
 
+@router.get("/queue")
+def queue_page(request: Request, session: Session = Depends(get_session)):
+    rows = services.list_queue(session)
+    context = {
+        "rows": rows,
+        "total_cents": sum(r.balance_at_risk_cents for r in rows),
+        "missing": sum(r.missing_balances for r in rows),
+        "overdue": sum(r.overdue for r in rows),
+    }
+    return templates.TemplateResponse(request, "queue.html", context)
+
+
 @router.get("/accounts/{account_id}/timeline-panel")
 def timeline_panel(request: Request, account_id: int, session: Session = Depends(get_session)):
     account = session.get(Account, account_id)

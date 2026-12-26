@@ -39,3 +39,8 @@ table { margin-bottom: 0; }
 .timeline { padding: 0; margin: 0; }
 .timeline li { list-style: none; border-left: 2px solid var(--line); padding: 0 0 1rem 1rem; }
 .timeline li:last-child { padding-bottom: 0; }
+
+.nowrap, td:first-child { white-space: nowrap; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1.25rem; }
+.stats article { display: flex; flex-direction: column; }
+.stats strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }

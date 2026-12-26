@@ -56,6 +56,45 @@ class TimelineOut(BaseModel):
     events: list[EventOut]
 
 
+class QueueRowOut(BaseModel):
+    case_id: int
+    case_number: str
+    current_firm: str | None = Field(description="Null when there is no new firm yet.")
+    balance_at_risk_cents: int = Field(description="Known balances only.")
+    missing_balances: int = Field(description="Accounts whose balance is missing.")
+    days_since_change: int
+    last_contact: datetime | None
+    next_action: str
+    next_action_date: date
+    overdue: bool
+
+
+@router.get(
+    "/work-queue/no-longer-represented",
+    response_model=list[QueueRowOut],
+    summary="The queue, by balance at risk, then days since change",
+)
+def get_queue(session: Session = Depends(get_session)):
+    rows = []
+    for row in services.list_queue(session):
+        current = row.case.current_representation
+        rows.append(
+            QueueRowOut(
+                case_id=row.case.id,
+                case_number=row.case.case_number,
+                current_firm=current.law_firm.name if current else None,
+                balance_at_risk_cents=row.balance_at_risk_cents,
+                missing_balances=row.missing_balances,
+                days_since_change=row.days_since_change,
+                last_contact=row.last_contact,
+                next_action=row.next_action,
+                next_action_date=row.next_action_date,
+                overdue=row.overdue,
+            )
+        )
+    return rows
+
+
 @router.post(
     "/cases/{case_id}/representation-changes",
     status_code=201,
